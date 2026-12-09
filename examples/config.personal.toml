@@ -27,7 +27,7 @@ github_token_env = ""                 # empty = automatically use `gh auth token
 type = "agy"
 model = ""
 effort = "medium"
-timeout_seconds = 300
+timeout_seconds = 600
 sandbox = true
 
 [agents.claude_readonly]

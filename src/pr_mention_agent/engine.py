@@ -54,6 +54,17 @@ class ReviewEngine:
         self._github_for_profile_override = github_for_profile
         self._profile_clients_lock = threading.Lock()
         self._profile_clients: dict[str, GitHubClient] = {}
+        self._pr_locks_guard = threading.Lock()
+        self._pr_locks: dict[tuple[str, int, str], threading.Lock] = {}
+
+    def _pr_lock(self, repo: str, pr_number: int, target_user: str) -> threading.Lock:
+        key = (repo.lower(), int(pr_number), target_user.lower())
+        with self._pr_locks_guard:
+            lock = self._pr_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                self._pr_locks[key] = lock
+            return lock
 
     def _get_github_for_profile(self, profile: UserProfile) -> GitHubClient:
         if self._github_for_profile_override is not None:
@@ -127,6 +138,24 @@ class ReviewEngine:
             LOG.debug("Already processed %s; skipping.", dedupe_key)
             return None
 
+        with self._pr_lock(event.repo, event.pr_number, profile.name):
+            return self._process_claimed(
+                event,
+                profile,
+                dedupe_key=dedupe_key,
+                effective_publish_mode=effective_publish_mode,
+                publish_mode_override=publish_mode_override,
+            )
+
+    def _process_claimed(
+        self,
+        event: MentionEvent,
+        profile: UserProfile,
+        *,
+        dedupe_key: str,
+        effective_publish_mode: PublishMode,
+        publish_mode_override: PublishMode | None,
+    ) -> PublishResult:
         LOG.info(
             "Handling mention %s#%s (%s by @%s -> profile=%s, agent=%s, mode=%s)",
             event.repo,

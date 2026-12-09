@@ -72,7 +72,7 @@ class AgentConfig:
     binary: str = ""
     model: str = ""
     effort: str = ""
-    timeout_seconds: int = 300
+    timeout_seconds: int = 600
     sandbox: bool | str = True
     restricted: bool = True
     tools: list[str] = field(default_factory=lambda: ["Read", "Grep", "Glob"])
@@ -254,7 +254,7 @@ def parse_config_dict(raw: dict[str, Any], *, config_path: Path | None = None) -
             binary=str(cfg.get("binary", "")).strip(),
             model=str(cfg.get("model", "")).strip(),
             effort=str(cfg.get("effort", "")).strip(),
-            timeout_seconds=max(10, int(cfg.get("timeout_seconds", 300))),
+            timeout_seconds=max(10, int(cfg.get("timeout_seconds", 600))),
             sandbox=cfg.get("sandbox", True),
             restricted=bool(cfg.get("restricted", True)),
             tools=_as_str_list(cfg.get("tools", ["Read", "Grep", "Glob"]), f"agents.{name}.tools"),
@@ -596,7 +596,7 @@ webhook_secret_env = "PMA_WEBHOOK_SECRET"
 type = "agy"
 model = ""                            # empty = CLI default model
 effort = "medium"
-timeout_seconds = 300
+timeout_seconds = 600
 sandbox = true
 
 [agents.claude_readonly]

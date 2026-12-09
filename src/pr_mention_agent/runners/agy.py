@@ -4,13 +4,33 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import sys
 import tempfile
 import time
 
 from ..models import ReviewDecision
 from .base import BaseRunner, RunInput, RunnerError, parse_decision
 
-MAX_INLINE_PROMPT_BYTES = 55_000
+# macOS ARG_MAX is 1 MiB; Linux MAX_ARG_STRLEN per single argv item is 128 KiB.
+MAX_INLINE_PROMPT_BYTES = 240_000 if sys.platform == "darwin" else 115_000
+
+TRANSIENT_ERROR_MARKERS = (
+    '"retryable":true',
+    "eof",
+    "network issue",
+    "connection reset",
+    "broken pipe",
+    "temporary failure",
+    "status\":\"unavailable\"",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway timeout",
+)
+
+
+def _is_retryable_agy_error(err_detail: str) -> bool:
+    lower = err_detail.lower()
+    return any(marker in lower for marker in TRANSIENT_ERROR_MARKERS)
 
 
 class AgyRunner(BaseRunner):
@@ -81,10 +101,7 @@ class AgyRunner(BaseRunner):
                 if proc.returncode != 0:
                     err_detail = (proc.stderr or proc.stdout).strip()[:1000]
                     last_error = RunnerError(f"agy exited with code {proc.returncode}: {err_detail}")
-                    retryable = '"retryable":true' in err_detail or (
-                        proc.returncode == 3 and ("EOF" in err_detail or "network issue" in err_detail.lower())
-                    )
-                    if attempt < 2 and retryable:
+                    if attempt < 2 and _is_retryable_agy_error(err_detail):
                         time.sleep(2 * (attempt + 1))
                         continue
                     raise last_error

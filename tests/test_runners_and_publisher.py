@@ -154,16 +154,21 @@ def test_agy_claude_codex_argv_construction(tmp_path: Path) -> None:
         assert dec_retry.summary == "looks good"
         assert m_retry.call_count == 2
 
-    # Agy runner retries on transient retryable network EOF error
+    # Agy runner retries on transient retryable network EOF error (both exit code 3 and exit code 1)
     class RetryableErrProc:
         returncode = 3
         stdout = ""
         stderr = 'AGY_ERROR: {"short_error":"EOF","retryable":true}'
 
-    with patch("subprocess.run", side_effect=[RetryableErrProc(), FakeProc()]) as m_net, patch("time.sleep"):
+    class Exit1EofProc:
+        returncode = 1
+        stdout = ""
+        stderr = 'error: Eligibility check failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": EOF'
+
+    with patch("subprocess.run", side_effect=[RetryableErrProc(), Exit1EofProc(), FakeProc()]) as m_net, patch("time.sleep"):
         dec_net = agy.run(RunInput("short prompt", REVIEW_OUTPUT_SCHEMA, tmp_path, "org/repo", 1, "alice"))
         assert dec_net.summary == "looks good"
-        assert m_net.call_count == 2
+        assert m_net.call_count == 3
 
     # Claude runner
     claude = create_runner(AgentConfig(name="c", type="claude", restricted=True, tools=["Read", "Grep"]))

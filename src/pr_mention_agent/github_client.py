@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
@@ -105,35 +106,46 @@ class GitHubClient:
             data = json.dumps(payload).encode("utf-8")
             headers["Content-Type"] = "application/json"
 
-        req = Request(url, data=data, headers=headers, method=method.upper())
-        try:
-            with urlopen(req, timeout=self.timeout) as resp:
-                status = resp.status
-                resp_headers = {k.lower(): v for k, v in resp.headers.items()}
-                raw = resp.read()
-                parsed = json.loads(raw.decode("utf-8")) if raw else None
-                return status, parsed, resp_headers
-        except HTTPError as err:
-            resp_headers = {k.lower(): v for k, v in err.headers.items()} if err.headers else {}
-            if err.code == 304:
-                return 304, None, resp_headers
-            raw_body = ""
+        method_upper = method.upper()
+        req = Request(url, data=data, headers=headers, method=method_upper)
+        max_attempts = 3 if method_upper == "GET" else 1
+        for attempt in range(max_attempts):
             try:
-                raw_body = err.read().decode("utf-8", errors="replace")
-            except Exception:
-                pass
-            msg = raw_body
-            try:
-                parsed_err = json.loads(raw_body)
-                if isinstance(parsed_err, dict) and parsed_err.get("message"):
-                    msg = str(parsed_err["message"])
-                    if parsed_err.get("errors"):
-                        msg += f" ({parsed_err['errors']})"
-            except Exception:
-                pass
-            raise GitHubApiError(err.code, msg or str(err), raw_body) from err
-        except URLError as err:
-            raise GitHubApiError(0, f"Network error: {err.reason}") from err
+                with urlopen(req, timeout=self.timeout) as resp:
+                    status = resp.status
+                    resp_headers = {k.lower(): v for k, v in resp.headers.items()}
+                    raw = resp.read()
+                    parsed = json.loads(raw.decode("utf-8")) if raw else None
+                    return status, parsed, resp_headers
+            except HTTPError as err:
+                resp_headers = {k.lower(): v for k, v in err.headers.items()} if err.headers else {}
+                if err.code == 304:
+                    return 304, None, resp_headers
+                if attempt + 1 < max_attempts and err.code in {502, 503, 504}:
+                    time.sleep(1.0 * (attempt + 1))
+                    continue
+                raw_body = ""
+                try:
+                    raw_body = err.read().decode("utf-8", errors="replace")
+                except Exception:
+                    pass
+                msg = raw_body
+                try:
+                    parsed_err = json.loads(raw_body)
+                    if isinstance(parsed_err, dict) and parsed_err.get("message"):
+                        msg = str(parsed_err["message"])
+                        if parsed_err.get("errors"):
+                            msg += f" ({parsed_err['errors']})"
+                except Exception:
+                    pass
+                raise GitHubApiError(err.code, msg or str(err), raw_body) from err
+            except (URLError, TimeoutError, ConnectionResetError) as err:
+                if attempt + 1 < max_attempts:
+                    time.sleep(1.0 * (attempt + 1))
+                    continue
+                reason = getattr(err, "reason", err)
+                raise GitHubApiError(0, f"Network error: {reason}") from err
+        raise GitHubApiError(0, "Request failed after retries")
 
     def get_json(
         self,
