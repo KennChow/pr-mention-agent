@@ -1,0 +1,58 @@
+# Personal local daemon config (macOS / Linux)
+# Uses your local `gh auth login` session and personal Agent CLI subscription.
+
+[general]
+state_dir = "~/.local/state/pr-mention-agent"
+poll_interval_seconds = 30
+initial_lookback_minutes = 5
+max_concurrency = 2
+default_workspace_mode = "worktree"   # "worktree" (full read-only repo) | "diff-only"
+max_diff_bytes = 90000
+max_files = 120
+rule_files = ["AGENTS.md", ".github/gemini-review.md", "CONTRIBUTING.md", "CLAUDE.md"]
+
+[general.local_repo_map]
+# Optional: point to an existing local checkout to speed up bare mirror cloning.
+# Your checkout is NEVER modified.
+"your-org/your-repo" = "/path/to/your-repo"
+
+[source]
+mode = "poll"
+repos = ["your-org/your-repo"]
+use_notifications = false             # true = auto-discover @mentions across all repos
+watch_pr_body = false
+github_token_env = ""                 # empty = automatically use `gh auth token`
+
+[agents.agy_default]
+type = "agy"
+model = ""
+effort = "medium"
+timeout_seconds = 300
+sandbox = true
+
+[agents.claude_readonly]
+type = "claude"
+model = ""
+timeout_seconds = 300
+restricted = true
+tools = ["Read", "Grep", "Glob"]
+
+[agents.codex_readonly]
+type = "codex"
+model = ""
+timeout_seconds = 300
+sandbox = "read-only"
+
+[users.alice]
+mentions = ["alice"]
+agent = "agy_default"
+publish_mode = "draft"                # "draft" (Pending Review) | "auto" | "dry-run"
+notify_desktop = true
+allow_casual_skip = true
+trigger_keywords = []                 # e.g. ["review", "看看"] to require explicit keyword
+allowed_author_associations = ["OWNER", "MEMBER", "COLLABORATOR"]
+allow_pr_author = true
+allow_self_mention = false
+review_draft_prs = false
+language = "zh-CN"
+extra_instructions = ""

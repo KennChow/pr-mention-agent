@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PR Mention Agent · Portal</title>
+  <link rel="stylesheet" href="/static/app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">PM</div>
+        <div>
+          <div class="brand-title">PR Mention Agent</div>
+          <div class="brand-sub" id="brand-version">Multi-User · Multi-Agent</div>
+        </div>
+      </div>
+
+      <div class="status-card" id="sidebar-status">
+        <div class="status-row">
+          <span class="dot" id="watcher-dot"></span>
+          <span id="watcher-label">连接中...</span>
+        </div>
+        <div class="status-meta" id="github-identity">GitHub: --</div>
+        <div class="status-meta" id="last-poll-meta">最近轮询: --</div>
+      </div>
+
+      <nav class="nav" id="main-nav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">◈</span>
+          <span>总览与快速评审</span>
+        </button>
+        <button class="nav-item" data-view="drafts">
+          <span class="nav-icon">✎</span>
+          <span>草稿箱</span>
+          <span class="badge" id="nav-draft-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="users">
+          <span class="nav-icon">◉</span>
+          <span>多用户路由</span>
+        </button>
+        <button class="nav-item" data-view="agents">
+          <span class="nav-icon">⚙</span>
+          <span>Agent 引擎</span>
+        </button>
+        <button class="nav-item" data-view="sources">
+          <span class="nav-icon">⎇</span>
+          <span>仓库与监听</span>
+        </button>
+        <button class="nav-item" data-view="ops">
+          <span class="nav-icon">☰</span>
+          <span>历史 · 日志 · 诊断</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="config-path" id="sidebar-config-path" title=""></div>
+        <button class="btn btn-ghost btn-sm" id="btn-theme-toggle">切换深色/浅色</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 class="page-title" id="page-title">总览与快速评审</h1>
+          <div class="page-sub" id="page-sub">监控 GitHub PR @mention 并调度多用户多 Agent 评审</div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary" id="btn-poll-now">立即轮询一次</button>
+          <button class="btn btn-primary" id="btn-toggle-watcher">启动自动监听</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <!-- VIEW 1: DASHBOARD -->
+        <section class="view active" id="view-dashboard">
+          <div class="kpi-grid">
+            <div class="kpi-card clickable" data-goto="drafts">
+              <div class="kpi-label">待确认草稿</div>
+              <div class="kpi-value accent" id="kpi-drafts">0</div>
+              <div class="kpi-hint">GitHub Pending / 本地预览</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">已发布意见</div>
+              <div class="kpi-value ok" id="kpi-published">0</div>
+              <div class="kpi-hint">自动或人工确认提交</div>
+            </div>
+            <div class="kpi-card clickable" data-goto="users">
+              <div class="kpi-label">用户 / Agent</div>
+              <div class="kpi-value" id="kpi-users-agents">0 / 0</div>
+              <div class="kpi-hint">多用户多模型路由配置</div>
+            </div>
+            <div class="kpi-card clickable" data-goto="ops">
+              <div class="kpi-label">跳过 / 失败</div>
+              <div class="kpi-value" id="kpi-skip-fail">0 / 0</div>
+              <div class="kpi-hint">点击查看历史详情</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>快速触发 PR 评审</h2>
+                  <p class="muted">直接对任意开放 PR 跑一次模拟 @mention 评审，默认推荐先用 <code>dry-run</code> 或 <code>draft</code>。</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="btn-load-open-prs">拉取开放 PR</button>
+              </div>
+              <form id="form-manual-review" class="form-grid">
+                <div class="field">
+                  <label>仓库 (owner/repo)</label>
+                  <input type="text" id="mr-repo" list="repo-datalist" placeholder="owner/repo" required />
+                  <datalist id="repo-datalist"></datalist>
+                </div>
+                <div class="field">
+                  <label>PR 编号</label>
+                  <input type="number" id="mr-pr-number" min="1" placeholder="例如 423" required />
+                </div>
+                <div class="field full" id="open-prs-picker-wrap" style="display:none;">
+                  <label>选择开放 PR（点击自动填入编号）</label>
+                  <div class="pr-picker-list" id="open-prs-list"></div>
+                </div>
+                <div class="field">
+                  <label>评审人配置 (User Profile)</label>
+                  <select id="mr-user"></select>
+                </div>
+                <div class="field">
+                  <label>发布模式</label>
+                  <select id="mr-publish-mode">
+                    <option value="dry-run">dry-run（仅本地预览，不写 GitHub）</option>
+                    <option value="draft">draft（GitHub Pending Review 草稿）</option>
+                    <option value="auto">auto（直接发表 COMMENT 评论）</option>
+                  </select>
+                </div>
+                <div class="field full">
+                  <label>可选聚焦问题（留空则做全面评审）</label>
+                  <input type="text" id="mr-question" placeholder="例如：请重点看错误处理和边界条件有没有回归" />
+                </div>
+                <div class="field full form-actions">
+                  <button type="submit" class="btn btn-primary" id="btn-run-manual-review">开始评审</button>
+                  <span class="muted" id="mr-hint">任务会在后台异步执行，页面自动刷新状态。</span>
+                </div>
+              </form>
+
+              <div class="sub-section" id="active-jobs-section" style="display:none;">
+                <h3>后台任务进度</h3>
+                <div id="active-jobs-list" class="job-list"></div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>最近处理动态</h2>
+                  <p class="muted">SQLite 状态库中的最新记录</p>
+                </div>
+                <button class="btn btn-ghost btn-sm" data-goto="ops">查看全部</button>
+              </div>
+              <div id="dashboard-recent-list" class="activity-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: DRAFTS -->
+        <section class="view" id="view-drafts">
+          <div class="drafts-layout">
+            <div class="panel drafts-list-panel">
+              <div class="panel-header">
+                <h2>草稿列表</h2>
+                <button class="btn btn-ghost btn-sm" id="btn-refresh-drafts">刷新</button>
+              </div>
+              <div id="drafts-list" class="draft-items"></div>
+            </div>
+            <div class="panel drafts-detail-panel" id="draft-detail-panel">
+              <div class="empty-state">请选择左侧草稿查看完整评审意见与行间评论</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: USERS -->
+        <section class="view" id="view-users">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>多用户路由配置（[users.*]）</h2>
+                <p class="muted">每个用户可绑定不同 Agent、发布策略、触发词、独立 Token 环境变量和个性化评审偏好。保存后立即热重载。</p>
+              </div>
+              <button class="btn btn-primary" id="btn-add-user">+ 新增用户</button>
+            </div>
+            <div id="users-cards" class="card-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: AGENTS -->
+        <section class="view" id="view-agents">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>Agent 引擎管理（[agents.*]）</h2>
+                <p class="muted">统一适配 Antigravity (<code>agy</code>)、Claude Code、Codex、Gemini CLI、OpenAI/Anthropic 兼容 API 以及任意自定义命令。</p>
+              </div>
+              <button class="btn btn-primary" id="btn-add-agent">+ 新增 Agent</button>
+            </div>
+            <div id="agents-cards" class="card-grid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: SOURCES -->
+        <section class="view" id="view-sources">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>仓库、事件源与全局参数</h2>
+                <p class="muted">支持本地轮询、跨仓 Notifications、GitHub Webhook 或双开模式；保存后自动写回 <code>config.toml</code> 并热生效。</p>
+              </div>
+              <button class="btn btn-primary" id="btn-save-sources">保存并热重载</button>
+            </div>
+            <form id="form-sources" class="form-grid">
+              <div class="field">
+                <label>事件源模式 (source.mode)</label>
+                <select id="src-mode">
+                  <option value="poll">poll（轮询，适合个人本机）</option>
+                  <option value="webhook">webhook（实时推送，适合服务端）</option>
+                  <option value="both">both（Webhook + 轮询兜底）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>轮询间隔（秒）</label>
+                <input type="number" id="gen-poll-interval" min="5" max="3600" />
+              </div>
+              <div class="field full">
+                <label>监听仓库列表（每行一个 owner/repo）</label>
+                <textarea id="src-repos" rows="3" placeholder="owner/repo"></textarea>
+              </div>
+              <div class="field">
+                <label>工作区模式</label>
+                <select id="gen-ws-mode">
+                  <option value="worktree">worktree（只读完整仓库上下文，推荐）</option>
+                  <option value="diff-only">diff-only（仅传 diff，更快更轻）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>最大并发数</label>
+                <input type="number" id="gen-concurrency" min="1" max="16" />
+              </div>
+              <div class="field">
+                <label>默认读取 GitHub Token 环境变量（留空自动用 <code>gh auth token</code>）</label>
+                <input type="text" id="src-token-env" placeholder="留空则使用 gh 登录态" />
+              </div>
+              <div class="field">
+                <label>最大 Diff 字节预算</label>
+                <input type="number" id="gen-max-diff" min="8000" step="1000" />
+              </div>
+              <div class="field full">
+                <label>受信任规范文件（从基线分支读取，逗号分隔）</label>
+                <input type="text" id="gen-rule-files" />
+              </div>
+              <div class="field full">
+                <label>本地仓库加速映射（每行 <code>owner/repo=/abs/path</code>，绝不改动你的工作区）</label>
+                <textarea id="gen-local-map" rows="3" placeholder="owner/repo=/path/to/local-repo"></textarea>
+              </div>
+              <div class="field checkbox-row">
+                <label><input type="checkbox" id="src-notifications" /> 开启跨仓 GitHub Notifications 监听</label>
+              </div>
+              <div class="field checkbox-row">
+                <label><input type="checkbox" id="src-watch-pr-body" /> 同时监听新建 PR 正文中的 @mention</label>
+              </div>
+              <div class="field">
+                <label>Webhook Host</label>
+                <input type="text" id="src-wh-host" />
+              </div>
+              <div class="field">
+                <label>Webhook Port / Path</label>
+                <div class="inline-pair">
+                  <input type="number" id="src-wh-port" min="1" max="65535" />
+                  <input type="text" id="src-wh-path" />
+                </div>
+              </div>
+              <div class="field">
+                <label>Webhook Secret 环境变量名</label>
+                <input type="text" id="src-wh-secret-env" />
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <!-- VIEW 6: HISTORY, LOGS, DOCTOR & DAEMON -->
+        <section class="view" id="view-ops">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h2>处理历史</h2>
+                <p class="muted">按状态或用户筛选历史记录，支持一键重跑</p>
+              </div>
+              <div class="inline-controls">
+                <select id="hist-filter-status">
+                  <option value="">全部状态</option>
+                  <option value="drafted">drafted</option>
+                  <option value="dry_run">dry_run</option>
+                  <option value="draft_saved_locally">draft_saved_locally</option>
+                  <option value="published">published</option>
+                  <option value="skipped">skipped</option>
+                  <option value="rejected">rejected</option>
+                  <option value="failed">failed</option>
+                  <option value="discarded">discarded</option>
+                </select>
+                <button class="btn btn-secondary btn-sm" id="btn-refresh-history">刷新</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>状态</th>
+                    <th>PR</th>
+                    <th>触发人 → 评审人</th>
+                    <th>Agent / 模式</th>
+                    <th>时间</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="history-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top: 16px;">
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>环境自检（Doctor）</h2>
+                  <p class="muted">核查 GitHub 登录、仓库连通性和各 Agent CLI</p>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="btn-run-doctor">运行自检</button>
+              </div>
+              <div id="doctor-results" class="check-list"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <div>
+                  <h2>后台守护进程（Daemon）</h2>
+                  <p class="muted">生成并安装 macOS launchd / Linux systemd 自启服务</p>
+                </div>
+                <div class="inline-controls">
+                  <select id="daemon-target">
+                    <option value="launchd">macOS launchd</option>
+                    <option value="systemd">Linux systemd</option>
+                  </select>
+                  <button class="btn btn-secondary btn-sm" id="btn-install-daemon">写入服务文件</button>
+                </div>
+              </div>
+              <div id="daemon-info"></div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top: 16px;">
+            <div class="panel-header">
+              <div>
+                <h2>实时运行日志</h2>
+                <p class="muted">轮询、路由、Agent 调用与发布的实时输出</p>
+              </div>
+              <div class="inline-controls">
+                <label class="muted"><input type="checkbox" id="chk-auto-logs" checked /> 自动刷新</label>
+                <button class="btn btn-ghost btn-sm" id="btn-refresh-logs">刷新日志</button>
+              </div>
+            </div>
+            <pre class="log-box" id="live-logs"></pre>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL -->
+  <div class="modal-backdrop" id="modal-backdrop" style="display:none;">
+    <div class="modal" id="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-title">编辑</h3>
+        <button class="btn btn-ghost btn-sm" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

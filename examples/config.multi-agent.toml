@@ -1,0 +1,53 @@
+# Multi-Agent adapter showcase: agy, claude, codex, gemini, http_openai, http_anthropic, custom
+
+[general]
+state_dir = "~/.local/state/pr-mention-agent"
+default_workspace_mode = "worktree"
+
+[source]
+mode = "poll"
+repos = ["owner/repo"]
+
+[agents.agy_pro]
+type = "agy"
+model = ""
+effort = "high"
+sandbox = true
+
+[agents.claude_sonnet]
+type = "claude"
+model = "sonnet"
+restricted = true
+tools = ["Read", "Grep", "Glob"]
+
+[agents.codex_default]
+type = "codex"
+sandbox = "read-only"
+
+[agents.gemini_cli]
+type = "gemini"
+model = "gemini-2.5-pro"
+sandbox = true
+
+[agents.openai_compat]
+type = "http_openai"
+base_url = "https://api.openai.com/v1"
+model = "gpt-4.1"
+api_key_env = "OPENAI_API_KEY"
+
+[agents.anthropic_api]
+type = "http_anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-sonnet-4-20250514"
+api_key_env = "ANTHROPIC_API_KEY"
+
+# Custom runner example (e.g. OpenCode, Aider, or your own wrapper script)
+[agents.opencode_custom]
+type = "custom"
+command = ["opencode", "run", "--file", "{prompt_file}"]
+timeout_seconds = 300
+
+[users.me]
+mentions = ["my-github-handle"]
+agent = "agy_pro"
+publish_mode = "draft"

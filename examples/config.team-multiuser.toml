@@ -1,0 +1,74 @@
+# Team centralized multi-user + multi-agent server config (Webhook + fallback polling)
+# Deploy on one shared host; each committer gets their own Agent, prompt preference, and publish policy.
+
+[general]
+state_dir = "/var/lib/pr-mention-agent"
+poll_interval_seconds = 60
+initial_lookback_minutes = 5
+max_concurrency = 4
+default_workspace_mode = "worktree"
+
+[source]
+mode = "both"                         # real-time GitHub Webhook + safety-net polling
+repos = ["your-org/your-repo"]
+github_token_env = "GITHUB_BOT_TOKEN" # shared read/bot token
+webhook_host = "0.0.0.0"
+webhook_port = 8787
+webhook_path = "/webhook/github"
+webhook_secret_env = "PMA_WEBHOOK_SECRET"
+
+[agents.agy_team]
+type = "agy"
+effort = "high"
+sandbox = true
+
+[agents.claude_team]
+type = "claude"
+model = "sonnet"
+restricted = true
+tools = ["Read", "Grep", "Glob"]
+
+[agents.codex_team]
+type = "codex"
+sandbox = "read-only"
+
+[agents.deepseek_api]
+type = "http_openai"
+base_url = "https://api.deepseek.com/v1"
+model = "deepseek-reasoner"
+api_key_env = "DEEPSEEK_API_KEY"
+max_tokens = 4096
+
+# User A: uses Antigravity, posts via shared bot account labeled as A's assistant
+[users.alice]
+mentions = ["alice"]
+agent = "agy_team"
+publish_mode = "auto"
+post_as_bot = true
+bot_label = "代表 @alice 的 AI 预审助手"
+notify_desktop = false
+notify_webhook_url_env = "ALICE_FEISHU_WEBHOOK"
+allow_casual_skip = true
+extra_instructions = "重点关注架构边界、跨模块契约和内存生命周期。"
+
+# User B: uses Claude Code, posts Pending Review drafts using B's fine-grained PAT
+[users.bob]
+mentions = ["bob"]
+agent = "claude_team"
+publish_mode = "draft"
+github_token_env = "BOB_GITHUB_PAT"
+notify_desktop = false
+allow_casual_skip = true
+trigger_keywords = ["review", "看看", "ptal"]
+
+# Virtual role: anyone can mention `@ai-perf` to trigger a specialized performance reviewer
+[users.ai-perf]
+mentions = ["ai-perf"]
+agent = "deepseek_api"
+publish_mode = "auto"
+post_as_bot = true
+bot_label = "性能专项预审（DeepSeek）"
+workspace_mode = "diff-only"
+notify_desktop = false
+allow_casual_skip = false
+extra_instructions = "只审查热路径性能、设备同步、显存/张量拷贝与阻塞 IO。"
