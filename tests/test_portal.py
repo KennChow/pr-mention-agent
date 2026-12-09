@@ -258,6 +258,13 @@ def test_portal_server_apis_csrf_auth_and_draft_submit(tmp_path: Path) -> None:
         code, updated = _http_json(f"{base}/api/config", method="PUT", body=new_cfg, headers=csrf_hdr)
         assert code == 200 and "Alice" in updated["config"]["users"]
         assert "Alice" in load_config(cfg_path).users
+
+        # Clear finished jobs keeps running jobs and removes completed/failed ones
+        ctrl._jobs["j_done"] = {"id": "j_done", "status": "completed", "created_at": "2026-12-09T00:00:00Z"}
+        ctrl._jobs["j_run"] = {"id": "j_run", "status": "running", "created_at": "2026-12-09T00:01:00Z"}
+        code, cleared = _http_json(f"{base}/api/jobs/clear", method="POST", body={}, headers=csrf_hdr)
+        assert code == 200 and cleared == {"removed": 1, "remaining": 1}
+        assert "j_run" in ctrl._jobs and "j_done" not in ctrl._jobs
     finally:
         server.shutdown()
         server.server_close()

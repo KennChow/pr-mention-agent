@@ -246,8 +246,11 @@ function renderStatus() {
   // Active jobs
   const jobsWrap = document.getElementById("active-jobs-section");
   const jobsList = document.getElementById("active-jobs-list");
+  const clearBtn = document.getElementById("btn-clear-jobs");
   if (s.jobs && s.jobs.length > 0) {
     jobsWrap.style.display = "block";
+    const hasFinished = s.jobs.some((j) => j.status !== "running");
+    if (clearBtn) clearBtn.style.display = hasFinished ? "inline-flex" : "none";
     jobsList.innerHTML = s.jobs
       .slice(0, 6)
       .map((j) => {
@@ -257,19 +260,25 @@ function renderStatus() {
           : res.detail
           ? esc(res.detail)
           : "Agent 正在只读分析 PR diff 与上下文...";
-        const action =
-          j.status === "completed" && res.status && ["drafted", "dry_run", "draft_saved_locally"].includes(res.status)
-            ? `<button class="btn btn-sm btn-primary" onclick="jumpToDrafts()">去草稿箱查看</button>`
-            : "";
+        const actions = [];
+        if (j.status === "completed" && res.status && ["drafted", "dry_run", "draft_saved_locally"].includes(res.status)) {
+          actions.push(`<button class="btn btn-sm btn-primary" onclick="jumpToDrafts()">去草稿箱查看</button>`);
+        }
+        if (j.status === "completed" && res.html_url) {
+          actions.push(`<a class="btn btn-sm btn-secondary" href="${esc(res.html_url)}" target="_blank" rel="noopener">查看结果 ↗</a>`);
+        }
+        const timeNote = j.finished_at
+          ? ` · 完成于 ${esc(j.finished_at.slice(11, 19))} UTC`
+          : ` · 开始于 ${esc((j.created_at || "").slice(11, 19))} UTC`;
         return `
           <div class="job-item">
             <div class="job-top">
               <strong>${esc(j.repo)}#${j.pr_number}</strong>
               <span class="pill pill-${esc(j.status)}">${esc(j.status)}</span>
             </div>
-            <div class="muted" style="font-size:12px;">Profile: ${esc(j.user)} · 模式: ${esc(j.publish_mode)}</div>
+            <div class="muted" style="font-size:12px;">Profile: ${esc(j.user)} · 模式: ${esc(j.publish_mode)}${timeNote}</div>
             <div class="activity-preview">${detail}</div>
-            ${action ? `<div style="margin-top:4px;">${action}</div>` : ""}
+            ${actions.length ? `<div class="inline-controls" style="margin-top:6px;">${actions.join("")}</div>` : ""}
           </div>`;
       })
       .join("");
@@ -1131,6 +1140,14 @@ function wireEvents() {
   };
 
   document.getElementById("btn-refresh-drafts").onclick = loadDrafts;
+  document.getElementById("btn-clear-jobs").onclick = async () => {
+    try {
+      await api("/api/jobs/clear", { method: "POST", body: {} });
+      await loadStatus();
+    } catch (err) {
+      toast(`清除失败：${err.message}`, "error");
+    }
+  };
   document.getElementById("btn-add-user").onclick = () => window.editUserModal(null);
   document.getElementById("btn-add-agent").onclick = () => window.editAgentModal(null);
   document.getElementById("btn-save-sources").onclick = saveSourcesForm;

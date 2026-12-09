@@ -278,6 +278,13 @@ class PortalController:
         self._job_pool.submit(_worker)
         return job
 
+    def clear_finished_jobs(self) -> dict[str, Any]:
+        with self._lock:
+            before = len(self._jobs)
+            self._jobs = {k: v for k, v in self._jobs.items() if v.get("status") == "running"}
+            removed = before - len(self._jobs)
+        return {"removed": removed, "remaining": len(self._jobs)}
+
     # --- Status & Diagnostics ---
 
     def get_status(self) -> dict[str, Any]:
@@ -794,6 +801,9 @@ def create_portal_server(
                     since = body.get("since") or None
                     pub = body.get("publish_mode") or None
                     self._send_json(200, controller.poll_once(since=since, publish_mode=pub, async_dispatch=True))
+                    return
+                if method == "POST" and path == "/api/jobs/clear":
+                    self._send_json(200, controller.clear_finished_jobs())
                     return
                 if method == "POST" and path == "/api/review-pr":
                     repo = str(body.get("repo") or "").strip()

@@ -144,7 +144,10 @@
               </form>
 
               <div class="sub-section" id="active-jobs-section" style="display:none;">
-                <h3>后台任务进度</h3>
+                <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+                  <h3 style="margin:0;">后台任务进度</h3>
+                  <button class="btn btn-ghost btn-sm" id="btn-clear-jobs" type="button">清除已完成</button>
+                </div>
                 <div id="active-jobs-list" class="job-list"></div>
               </div>
             </div>
