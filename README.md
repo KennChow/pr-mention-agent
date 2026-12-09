@@ -19,6 +19,54 @@
   - **保护人工草稿**：GitHub 每个用户在每个 PR 上只允许一个 `PENDING` Review；遇到你手工写的草稿绝不覆盖，自动改存本地文件并桌面通知。
   - **防循环与白名单**：SQLite 持久化去重，自动忽略 Bot、引用块（`> @xxx`）、代码块中的 `@` 以及工具自带 HTML 标记；对 Agent 输出中的 `@` 做防误触处理。
   - **只读沙箱隔离**：独立 bare mirror + 临时 detached `git worktree`（禁用 git hooks、不触碰你的本地开发目录），受信任的仓库规范（如 `AGENTS.md`、`.github/gemini-review.md`）始终从 PR 基线分支读取。
+  - **防过时与防刷屏**：发布前强校验 PR 未关闭且 `head_sha` 未前进，避免评审期间作者推送新提交导致过时意见发出；`auto` 模式下会自动清理旧的工具 `PENDING` 草稿并折叠同一 PR 上早期的本工具评论。
+
+## Web Portal 可视化管理台
+
+内置零构建、零外链依赖的 Web Portal，一条命令即可启动（首次运行若无配置文件会自动初始化）：
+
+```bash
+pma portal --open
+# 常用参数：
+#   --host 127.0.0.1 --port 8790   监听地址与端口（默认仅本机回环访问）
+#   --no-watch                     启动界面但先暂停后台自动轮询，可在页面右上角随时启停
+#   --auth-token <token>           远程/团队部署时启用 Bearer Token 鉴权（也可设 PMA_PORTAL_TOKEN）
+```
+
+### 页面功能一览
+
+| 页面 | 主要能力 |
+|---|---|
+| **总览与快速评审** | 查看监听状态、GitHub 登录身份和 KPI 统计；一键启停后台自动监听或「立即轮询一次」（异步派发任务，不阻塞页面）；一键拉取仓库开放 PR 列表并发起单 PR 评审（`dry-run` / `draft` / `auto`）与实时任务进度追踪 |
+| **草稿箱** | 集中审阅 GitHub Pending Review 与本地 `dry-run` 草稿，查看 Markdown 总评和行间评论卡片，支持在线编辑正文后一键以 `COMMENT` 提交（二次确认，硬拦截 `/approve`）或丢弃草稿 |
+| **多用户路由** | 可视化增删改 `[users.*]` 配置：绑定不同 Agent、切换 `draft`/`auto`/`dry-run`、配置触发关键词、允许自己 `@自己`、Bot 代发抬头与个性化评审偏好；保存后原子写回 `config.toml` 并立即热重载 |
+| **Agent 引擎** | 统一管理 `agy`、`claude`、`codex`、`gemini`、`http_openai`、`http_anthropic` 与 `custom` 适配器，实时显示本机 CLI / 接口可用性及绑定用户 |
+| **仓库与监听** | 配置监听仓库列表、本地仓库只读镜像加速映射、`poll`/`webhook`/`both` 模式、轮询间隔、跨仓 Notifications 与 Webhook 参数 |
+| **历史 · 日志 · 诊断** | 按状态筛选全部处理记录并支持一键 `dry-run` 重跑；一键运行 `Doctor` 环境体检；预览并安装 macOS `launchd` / Linux `systemd` 守护进程；查看实时运行日志流；支持浅色/深色主题切换 |
+
+### 界面预览
+
+#### 1. 总览与快速评审
+一键启停自动监听、拉取仓库开放 PR 并异步触发评审，同时展示待确认草稿、已发布统计和最近动态：
+
+![总览与快速评审](docs/images/portal-dashboard.png)
+
+#### 2. 草稿箱（在线审阅、编辑与一键发布）
+左侧列出所有待确认草稿，右侧展示 Markdown 渲染预览与精准锚定到代码行的行间评论卡片，支持在线编辑后一键提交为 `COMMENT` 或丢弃：
+
+![草稿箱](docs/images/portal-drafts.png)
+
+#### 3. 多用户路由
+为不同评审人或虚拟专项角色（如 `@ai-perf`）分别配置 Agent、发布模式、触发词和代发策略，保存即热生效：
+
+![多用户路由](docs/images/portal-users.png)
+
+#### 4. Agent 引擎管理
+实时检测本机各 Agent CLI 与 HTTP 模型接口可用性，随时增删改配置：
+
+![Agent 引擎](docs/images/portal-agents.png)
+
+> **安全说明**：Portal 默认仅监听 `127.0.0.1`，所有变更接口强制校验同源或 `X-PMA-CSRF` 防跨站请求，且不暴露任何明文 Token/API Key（配置中只保存环境变量名）。
 
 ## 快速开始（个人本机模式）
 
